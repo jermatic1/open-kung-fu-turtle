@@ -1,4 +1,4 @@
-"""Named leg routines (sit, wave, kick, ...).
+"""Named leg routines for the web app's action buttons.
 
 Each entry is (name, label, then, routine, options): routine is a keyframe list for
 mover.play, or (seconds, fn) where fn(source, first) starts something non-blocking on the mover

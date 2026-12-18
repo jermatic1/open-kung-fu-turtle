@@ -12,6 +12,7 @@ APP_BIN := $(BUILD)/micropython.bin
 IMAGE   ?= $(FW_DIR)/build-KUNG_FU_TURTLE/micropython.bin
 
 PORT    ?= /dev/ttyACM0
+HOST    ?=
 ESPTOOL := uvx --from esptool esptool --chip esp32s3 --port $(PORT)
 WRITE   := $(ESPTOOL) write-flash
 
@@ -25,8 +26,10 @@ TABLE_CSV  := $(BOARD_DIR)/partitions-turtle.csv
 TABLE_BIN  := $(BUILD)/partition-table.bin
 GEN_PART   := python3 -I $(IDF_DIR)/components/partition_table/gen_esp32part.py
 
-# Build dependencies (not committed).
+# Python dependencies frozen into the image, fetched at a pinned version (not committed).
 DEPS := $(FW_DIR)/deps
+MICRODOT_VERSION := v2.7.0
+MICRODOT := $(DEPS)/microdot-$(MICRODOT_VERSION)
 
 # The build runs from a copy of ports/esp32 under deps/ so nothing is written into the upstream
 # MicroPython checkout. The rest of MicroPython is symlinked. Delete deps/mp to re-copy after
@@ -36,6 +39,12 @@ PORT_DIR := $(MPY_COPY)/ports/esp32
 MPY_LINKS := py extmod shared lib drivers tools mpy-cross
 MPY_TAG := $(shell git -C $(MPY_DIR) describe --tags --dirty --always --match 'v[1-9].*' --abbrev=10 2>/dev/null | sed -e 's/-/@/' -e 's/-/./g' -e 's/@/-/')
 MPY_HASH := $(shell git -C $(MPY_DIR) rev-parse --short HEAD 2>/dev/null)
+
+# The web app (../web) is built and frozen in when its source and node are present.
+WEB_DIR := $(abspath $(FW_DIR)/../web)
+ifneq ($(and $(wildcard $(WEB_DIR)/package.json),$(shell command -v node)),)
+WEB_DEP := web
+endif
 
 CMOD := $(FW_DIR)/cmodules/micropython.cmake
 ifneq ($(wildcard $(CMOD)),)
@@ -48,9 +57,9 @@ define RUN
 	@if [ "$(CONFIRM)" = 1 ]; then $(1); else echo '(dry run: add CONFIRM=1 to execute)'; fi
 endef
 
-.PHONY: build deps clean size table flash-table flash-slot1 flash-slot2 boot-slot1 boot-slot2 install
+.PHONY: build deps web clean size table flash-table flash-slot1 flash-slot2 boot-slot1 boot-slot2 install install-http
 
-deps: $(PORT_DIR)
+deps: $(MICRODOT) $(PORT_DIR)
 
 $(PORT_DIR):
 	mkdir -p $(MPY_COPY)/ports
@@ -58,9 +67,17 @@ $(PORT_DIR):
 	rm -rf $(PORT_DIR)/build* $(PORT_DIR)/managed_components
 	for d in $(MPY_LINKS); do ln -s $(MPY_DIR)/$$d $(MPY_COPY)/$$d; done
 
-build: deps
+$(MICRODOT):
+	git clone -q --depth 1 --branch $(MICRODOT_VERSION) https://github.com/miguelgrinberg/microdot.git $@
+
+web:
+	test -d $(WEB_DIR)/node_modules || npm ci --prefix $(WEB_DIR)
+	npm run build --prefix $(WEB_DIR) && python3 -I $(FW_DIR)/scripts/freeze_web.py
+
+build: deps $(WEB_DEP)
+	@test -n "$(WEB_DEP)" || echo "web app skipped (no web/package.json or node)"
 	@mkdir -p $(BUILD)
-	bash -c 'export MICROPY_MPYCROSS=$(MPYCROSS) MICROPY_GIT_TAG='$(MPY_TAG)' MICROPY_GIT_HASH=$(MPY_HASH) TURTLE_PY_DIR=$(FW_DIR)/py; source $(IDF_DIR)/export.sh >/dev/null 2>&1 && \
+	bash -c 'export MICROPY_MPYCROSS=$(MPYCROSS) MICROPY_GIT_TAG='$(MPY_TAG)' MICROPY_GIT_HASH=$(MPY_HASH) TURTLE_PY_DIR=$(FW_DIR)/py TURTLE_MICRODOT=$(MICRODOT)/src/microdot; source $(IDF_DIR)/export.sh >/dev/null 2>&1 && \
 	  make -C $(PORT_DIR) BOARD_DIR=$(BOARD_DIR) BUILD=$(BUILD) MICROPY_MPYCROSS=$(MPYCROSS) $(MP_ARGS)' > $(LOG) 2>&1 \
 	  || { grep -n -i -E 'error|fail' $(LOG) | tail -20; exit 1; }
 	@$(MAKE) --no-print-directory size
@@ -99,3 +116,8 @@ boot-slot1:
 # USB update from the running firmware into the inactive slot; no download mode.
 install:
 	$(call RUN,python3 -I $(FW_DIR)/scripts/install_via_micropython.py $(IMAGE) --port $(PORT) --set-boot --reset)
+
+# The same over Wi-Fi (HOST=name or address), through the web API.
+install-http:
+	@test -n "$(HOST)" || { echo "pass HOST=<robot name or address>"; exit 1; }
+	$(call RUN,python3 -I $(FW_DIR)/scripts/install_via_http.py $(IMAGE) --host $(HOST) --set-boot --reset)

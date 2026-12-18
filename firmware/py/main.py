@@ -1,4 +1,4 @@
-"""Check the battery, then rest the legs."""
+"""Check the battery, start the web app, then rest the legs."""
 import robot
 
 print("Open Kung Fu Turtle firmware", robot.version())
@@ -15,6 +15,14 @@ try:
         buzzer.music("c5:2 e5:2 g5:4")
 except Exception as e:
     print("battery watch failed:", e)
+
+try:
+    from robot import webapp
+
+    webapp.start()
+    print("Wi-Fi:", webapp.wifi.name())
+except Exception as e:
+    print("web app failed:", e)
 
 try:
     from robot import actions

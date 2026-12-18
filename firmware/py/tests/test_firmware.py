@@ -638,6 +638,24 @@ class Actions(MoverHarness):
         self.assertFalse(actions.busy())
 
 
+def load_webapp():
+    """robot.webapp with its network and server modules faked; handlers are plain functions."""
+    from unittest import mock
+
+    class App:
+        def __getattr__(self, method):
+            return lambda *a: (lambda fn: fn)
+
+    fakes = {"turtle_sys": types.ModuleType("turtle_sys")}
+    for name in ("portal", "udp", "web", "wifi"):
+        fakes["robot." + name] = types.ModuleType("robot." + name)
+    fakes["robot.web"].app = App()
+    with mock.patch.dict(sys.modules, fakes):
+        sys.modules.pop("robot.webapp", None)
+        import robot.webapp as webapp
+    return webapp
+
+
 class Power(MoverHarness):
     def setUp(self):
         super().setUp()
@@ -736,6 +754,165 @@ def actions_flat():
     from robot import actions
 
     return actions.FLAT
+
+
+class WebApi(unittest.TestCase):
+    def setUp(self):
+        from unittest import mock
+
+        self.webapp = load_webapp()
+        self.now = 0
+        self.drive = mock.patch.object(self.webapp.mover, "drive", return_value=True).start()
+        mock.patch.object(self.webapp.mover, "status", return_value={"program": "walk"}).start()
+        mock.patch.object(self.webapp.legs, "coast").start()
+        mock.patch.object(self.webapp.time, "ticks_ms", lambda: self.now, create=True).start()
+        mock.patch.object(self.webapp.time, "ticks_diff", lambda a, b: a - b, create=True).start()
+        self.addCleanup(mock.patch.stopall)
+
+    def post(self, handler, body):
+        return handler(types.SimpleNamespace(json=body))
+
+    def test_drive_arcade_mapping(self):
+        amp = self.webapp.DRIVE_AMP
+        for (x, y), want in (((3, -0.5), (amp / 2, -amp)), ((0, 7), (amp, amp)),
+                             ((0.5, 0), (amp / 2, -amp / 2)), ((0.04, -0.04), (0, 0))):
+            self.assertEqual(self.post(self.webapp.drive, {"x": x, "y": y}), {"program": "walk"})
+            self.assertEqual(self.drive.call_args.args, want, (x, y))
+
+    def test_drive_ignored_shortly_after_stop(self):
+        self.webapp.stop(None)
+        self.now += 900
+        self.assertEqual(self.post(self.webapp.drive, {"x": 0, "y": 1}),
+                         {"program": "walk", "ignored": True})
+        self.drive.assert_not_called()
+        self.now += 100
+        self.assertEqual(self.post(self.webapp.drive, {"x": 0, "y": 1}), {"program": "walk"})
+        self.drive.assert_called_once()
+
+    def test_drive_rejects_bad_input_and_reports_refusal(self):
+        self.assertEqual(self.post(self.webapp.drive, {"x": "left", "y": 0})[1], 400)
+        self.drive.return_value = False
+        self.assertEqual(self.post(self.webapp.drive, {"x": 0, "y": 1})[1], 409)
+
+
+class Static(unittest.TestCase):
+    def test_gzip_only_when_accepted(self):
+        import gzip
+        from unittest import mock
+
+        deps = os.path.join(HERE, "..", "..", "deps")
+        src = [os.path.join(deps, d, "src") for d in os.listdir(deps) if d.startswith("microdot-")]
+        with mock.patch.object(sys, "path", src + sys.path), mock.patch.dict(sys.modules):
+            sys.modules.pop("robot.web", None)
+            from robot import web
+            from microdot.microdot import NoCaseDict
+        self.addCleanup(delattr, robot, "web")
+        page = b"<p>hi</p>"
+        web.ASSETS[:] = [{"/index.html.gz": gzip.compress(page)}]
+        for accept, encoding in (("gzip, deflate", "gzip"), ("identity", None)):
+            req = types.SimpleNamespace(headers=NoCaseDict({"accept-encoding": accept}))
+            res = web.static(req, "")
+            self.assertEqual(gzip.decompress(res.body) if encoding else res.body, page)
+            self.assertEqual(res.headers.get("Content-Encoding"), encoding)
+            self.assertEqual(res.headers["Content-Type"], "text/html")
+
+
+class Record(unittest.TestCase):
+    def setUp(self):
+        from robot import record
+
+        self.record = record
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        self.dir, record.DIR = record.DIR, os.path.join(tmp, "rec")
+        self.addCleanup(setattr, record, "DIR", self.dir)
+
+    def test_csv_header_and_row(self):
+        turtle_motor.aux_samples[:] = [(0, 0, 7)]
+        f = self.record._open("pick-up_1")
+        f.write(self.record._sample(40))
+        f.close()
+        with open(self.record.path("pick-up_1")) as f:
+            self.assertEqual(f.read().splitlines(), [
+                "t_ms,ax,ay,az,gx,gy,gz,roll,pitch,touch0,touch1,light,ex,ey,ez,dead,busy",
+                "40,0.010,-0.020,1.000,0.5,-0.5,0.0,1.0,2.0,101,102,7,0.003,-0.004,0.005,x,0"])
+        self.assertEqual([r["name"] for r in self.record.files()], ["pick-up_1"])
+        self.assertTrue(self.record.delete("pick-up_1"))
+        self.assertEqual(self.record.files(), [])
+
+    def run_record(self, fail=False):
+        """_run for 1 s on a fake clock; returns the writes made to the file."""
+        import time
+        from unittest import mock
+
+        from robot import _hw
+
+        now = [0]
+        writes = []
+
+        class File:
+            closed = False
+
+            def write(self, data):
+                if fail:
+                    raise OSError(28)
+                writes.append(data)
+
+            def close(self):
+                self.closed = True
+
+        def sleep_ms(ms):
+            self.assertEqual(writes, [])
+            now[0] += ms
+
+        for target, name, value in ((time, "ticks_ms", lambda: now[0]),
+                                    (time, "ticks_diff", lambda a, b: a - b),
+                                    (time, "ticks_add", lambda a, b: a + b),
+                                    (_hw, "sleep_ms", sleep_ms)):
+            patcher = mock.patch.object(target, name, value, create=True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        turtle_motor.aux_samples[:] = [(0, 0, 7)] * 50
+        self.record._state.update(running=True, name="r", t0=0)
+        f = File()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.record._run(f, 1)
+        self.assertTrue(f.closed)
+        self.assertFalse(self.record.status()["running"])
+        return writes
+
+    def test_rows_are_written_once_at_the_end(self):
+        writes = self.run_record()
+        self.assertEqual(len(writes), 1)
+        self.assertEqual(len(writes[0].splitlines()), 1000 // self.record.PERIOD_MS)
+
+    def test_failed_write_still_stops(self):
+        self.assertEqual(self.run_record(fail=True), [])
+
+    def test_names_are_restricted(self):
+        for bad in ("", "Pickup", "../x", "a" * 33, "a.b"):
+            self.assertFalse(self.record.valid_name(bad), bad)
+            with self.assertRaises(ValueError):
+                self.record.path(bad)
+
+
+class Dns(unittest.TestCase):
+    QUERY = bytes.fromhex("abcd01000001000000000000") + b"\x07example\x03com\x00"
+
+    def test_a_query_resolves_to_portal(self):
+        from robot import _dns
+
+        r = _dns.reply(self.QUERY + b"\x00\x01\x00\x01", "192.168.4.1")
+        self.assertEqual(r[:2], b"\xab\xcd")
+        self.assertEqual(r[6:8], b"\x00\x01")
+        self.assertEqual(r[-4:], bytes([192, 168, 4, 1]))
+
+    def test_other_types_get_no_answer_and_junk_is_ignored(self):
+        from robot import _dns
+
+        r = _dns.reply(self.QUERY + b"\x00\x1c\x00\x01", "192.168.4.1")
+        self.assertEqual(r[6:8], b"\x00\x00")
+        self.assertIsNone(_dns.reply(b"\x00" * 8, "192.168.4.1"))
 
 
 class Doze(MoverHarness):

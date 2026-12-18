@@ -1,4 +1,5 @@
 build-*/
 *.log
+py/build/
 __pycache__/
 otadata_slot*.bin
