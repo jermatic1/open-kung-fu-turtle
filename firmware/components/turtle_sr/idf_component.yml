@@ -1,0 +1,4 @@
+dependencies:
+  espressif/esp-sr: "2.6.1"
+  # esp-sr 2.6.1 includes esp-dl's cmake/compile_register.cmake, which esp-dl 3.3.16 dropped.
+  espressif/esp-dl: "3.3.15"

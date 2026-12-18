@@ -1,4 +1,4 @@
-"""Check the battery, start the web app, then rest the legs."""
+"""Check the battery, start voice commands and the web app, then companion mode (unless disabled in its settings)."""
 import robot
 
 print("Open Kung Fu Turtle firmware", robot.version())
@@ -16,6 +16,15 @@ try:
 except Exception as e:
     print("battery watch failed:", e)
 
+# Next, so the speech models are allocated before the Python heap grows.
+try:
+    from robot import voice
+
+    voice.start()
+    print("voice:", voice.status()["error"] or "listening")
+except Exception as e:
+    print("voice failed:", e)
+
 try:
     from robot import webapp
 
@@ -23,6 +32,17 @@ try:
     print("Wi-Fi:", webapp.wifi.name())
 except Exception as e:
     print("web app failed:", e)
+
+try:
+    from robot import companion, settings
+
+    if settings.get()["enabled"]:
+        companion.start()
+        print("companion mode on")
+    else:
+        print("companion mode off (POST /api/companion {\"enabled\": true} to start)")
+except Exception as e:
+    print("companion failed:", e)
 
 try:
     from robot import actions

@@ -274,6 +274,8 @@
 		</div>
 	</section>
 
+	<a class="btn btn-lg" href="/sensors">Live sensors</a>
+
 	<details class="collapse collapse-arrow bg-base-200"
 		ontoggle={(e) => e.currentTarget.open && !recordings && loadRecordings()}>
 		<summary class="collapse-title font-semibold">Recordings (owner)</summary>

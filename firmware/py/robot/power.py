@@ -2,7 +2,7 @@
 
 A reading only counts after the legs have been still for SETTLE_MS (a working motor pulls the
 voltage down) and the state only changes when CONFIRM readings in a row agree. "low" is a
-warning: one soft sound. "empty" parks the robot
+warning: one soft sound, and the companion stops playing on its own. "empty" parks the robot
 (lies it down when it is upright, otherwise just lets the legs go), refuses every move and then
 powers off: a deep sleep that wakes every WAKE_MS to look for a charger. Plugged into a computer
 it stays awake, parked. Charging lifts the block at once; "ok" comes back at CHARGED_MV.
@@ -48,9 +48,10 @@ def _park():
 
 
 def _sound():
-    from robot import buzzer
+    from robot import buzzer, settings
 
-    buzzer.music(LOW_SOUND)
+    if settings.get()["sounds"]:
+        buzzer.music(LOW_SOUND)
 
 
 def _power_off(wake_ms):

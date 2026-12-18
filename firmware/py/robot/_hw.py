@@ -5,8 +5,10 @@ import time
 import esp32
 import machine
 import turtle_imu
+import turtle_mic
 import turtle_motor
 import turtle_sys
+import turtle_voice
 
 MOTOR_CFG = "/motor_cfg.json"
 MOTOR_PINS = (11, 12, 17, 18, 15, 16, 13, 14)  # turtle_motor CH_PINS a/b
@@ -109,6 +111,42 @@ def sleep_ms(ms):
 
 def imu_cal(offset=None, scale=None):
     return turtle_imu.cal(offset=offset, scale=scale)
+
+
+def mic_start(**opts):
+    turtle_mic.start(**opts)
+
+
+def mic_readinto(buf, timeout_ms=1000):
+    return turtle_mic.readinto(buf, timeout_ms)
+
+
+def mic_stop():
+    turtle_mic.stop()
+
+
+def voice_init(commands):
+    turtle_voice.init(commands)
+
+
+def voice_deinit():
+    turtle_voice.deinit()
+
+
+def voice_poll():
+    return turtle_voice.poll()
+
+
+def voice_mute(on):
+    turtle_voice.mute(on)
+
+
+def voice_pause(on):
+    turtle_voice.pause(on)
+
+
+def voice_stats():
+    return turtle_voice.stats()
 
 
 def usb_connected():

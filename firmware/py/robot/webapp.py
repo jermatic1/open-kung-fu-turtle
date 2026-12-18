@@ -1,6 +1,6 @@
 """The robot's web API and network startup.
 
-GET  /api/status         name, version, battery (mV, charging, ok/low/empty), Wi-Fi state (incl. the latest join attempt)
+GET  /api/status         name, version, battery (mV, charging, ok/low/empty), Wi-Fi state (incl. the latest join attempt), voice
 GET  /api/wifi/scan      visible networks, strongest first
 POST /api/wifi/join      {"ssid", "key"}; follow the result in /api/status wifi.join
 POST /api/wifi/forget    forget the home network
@@ -13,11 +13,13 @@ POST /api/drive          {"x": turn -1..1 (+ right), "y": speed -1..1}; resend w
                          timeout; ignored for STOP_GUARD_S after a stop ("ignored": true)
 GET  /api/actions        [{"name", "label", "seconds"}] in display order
 POST /api/action         {"name"}: start an action (robot.actions)
+GET  /api/sensors        latest raw sensor sample, detector state and thresholds (live view)
 POST /api/imu/calibrate  robot flat: store the accel offset; returns {"roll", "pitch"}
 GET  /api/record         saved sensor recordings [{"name", "bytes"}]
 POST /api/record         {"name", "seconds"}: start recording (robot.record)
 GET  /api/record/status  {"running", "name", "elapsed_ms"}
 GET|DELETE /api/record/<name>   the CSV, or delete it
+POST /api/mic            {"seconds"?, "dsr"?, "clk_inv"?, "right"?}: record the mic, returns a WAV
 
 There is no authentication: anything that can reach the robot can run code on it.
 """
@@ -30,7 +32,8 @@ import time
 import turtle_sys
 
 import robot
-from robot import actions, battery, legs, log, motion, mover, portal, power, record, udp, web, wifi
+from robot import (actions, battery, companion, legs, log, mic, motion, mover, portal, power,
+                   record, settings, udp, voice, web, wifi)
 
 _state = {"running": False, "error": None}
 _queue = []
@@ -95,6 +98,7 @@ def status(req):
         "charging": bool(battery.usb()), "battery": power.state(), "wifi": wifi.status(),
         "running": _state["running"], "error": _state["error"],
         "mover": mover.status(), "imu": imu_status(), "actions_busy": actions.busy(),
+        "companion": companion.status(), "voice": voice.status(),
     }
 
 
@@ -160,6 +164,34 @@ def action(req):
     return {"name": name, "seconds": seconds}
 
 
+@app.get("/api/companion")
+def get_companion(req):
+    return companion.status()
+
+
+@app.get("/api/sensors")
+def get_sensors(req):
+    return companion.sensors()
+
+
+@app.post("/api/companion")
+def set_companion(req):
+    """Change toggles, e.g. {"sounds": false}; "enabled" starts or stops the behaviour loop."""
+    changes = req.json or {}
+    try:
+        cfg = settings.set(**changes)
+    except (TypeError, ValueError) as e:
+        return {"error": str(e)}, 400
+    if "voice" in changes:
+        voice.start() if cfg["voice"] else voice.stop()
+    companion.reload_settings()
+    if cfg["enabled"]:
+        companion.start()
+    else:
+        companion.stop()
+    return companion.status()
+
+
 @app.post("/api/imu/calibrate")
 def imu_calibrate(req):
     try:
@@ -209,6 +241,22 @@ def delete_recording(req, name):
     except RuntimeError as e:
         return {"error": str(e)}, 409
     return {}
+
+
+@app.post("/api/mic")
+def record_mic(req):
+    args = dict(req.json or {})
+    seconds = args.pop("seconds", 3)
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 < seconds <= mic.MAX_SECONDS:
+        return {"error": "seconds must be 0..%d" % mic.MAX_SECONDS}, 400
+    unknown = [k for k in args if k not in mic.OPTIONS]
+    if unknown:
+        return {"error": "unknown options: %s" % ", ".join(unknown)}, 400
+    try:
+        wav = mic.record(seconds, **args)
+    except (OSError, ValueError) as e:
+        return {"error": str(e)}, 500
+    return wav, 200, {"Content-Type": "audio/wav"}
 
 
 @app.get("/api/log")

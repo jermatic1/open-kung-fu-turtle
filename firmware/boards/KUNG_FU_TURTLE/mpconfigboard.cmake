@@ -21,3 +21,6 @@ list(APPEND MICROPY_DEF_BOARD
 set(MICROPY_SOURCE_BOARD
     ${MICROPY_BOARD_DIR}/board_init.c
 )
+
+# Speech recognition (esp-sr) through the local wrapper component.
+list(APPEND EXTRA_COMPONENT_DIRS ${MICROPY_BOARD_DIR}/../../components/turtle_sr)

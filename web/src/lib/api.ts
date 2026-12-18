@@ -22,6 +22,35 @@ export interface Status {
   mover: MoverStatus;
   imu: { running: boolean; roll: number | null; pitch: number | null };
   actions_busy: boolean;
+  companion: Companion;
+}
+
+export type Mood = "sleepy" | "calm" | "curious" | "playful" | "excited";
+
+export interface CompanionSettings {
+  enabled: boolean;
+  touch: boolean;
+  imu: boolean;
+  light: boolean;
+  idle_motion: boolean;
+  sounds: boolean;
+  walking: boolean;
+  voice: boolean;
+  doze: boolean;
+}
+
+export interface Companion {
+  running: boolean;
+  mood: Mood;
+  /** 0..1 */
+  energy: number;
+  picked_up: boolean;
+  flipped: boolean;
+  last_event: string | null;
+  last_event_ms_ago: number | null;
+  resting: boolean;
+  low_battery: boolean;
+  settings: CompanionSettings;
 }
 
 export interface MoverStatus {
@@ -59,6 +88,52 @@ export interface TouchPad {
   mean: number | null;
   z: number | null;
   on: boolean;
+}
+
+/** Raw sensor readings for the live sensors page. Accel in g, gyro deg/s, angles deg. */
+export interface Sensors {
+  t_ms: number;
+  imu: {
+    ax: number;
+    ay: number;
+    az: number;
+    gx: number;
+    gy: number;
+    gz: number;
+    roll: number;
+    pitch: number;
+    ex: number;
+    ey: number;
+    ez: number;
+    dead: "x" | "y" | "z" | null;
+    /** Linear acceleration on the live axes, in g. */
+    lin: number;
+  };
+  touch: TouchPad[];
+  light: {
+    raw: number;
+    led: number;
+    accepted: boolean;
+    smoothed: number | null;
+    ref: number | null;
+    dark: boolean;
+  };
+  flags: {
+    picked_up: boolean;
+    flipped: boolean;
+    walking: boolean;
+    moving: boolean;
+    warm: boolean;
+  };
+  thresh: {
+    touch_z: number;
+    bump_g: number;
+    pick_acc_g: number;
+    pick_gyro_dps: number;
+    light_floor: number;
+  };
+  /** [ms_ago, name], newest first. */
+  events: [number, string][];
 }
 
 export interface Network {
@@ -117,6 +192,13 @@ export const runAction = (name: string) =>
 /** The robot must be flat and still; takes a couple of seconds. */
 export const calibrateImu = () =>
   call<{ roll: number; pitch: number }>("POST", "/api/imu/calibrate");
+
+export const getSensors = () => call<Sensors>("GET", "/api/sensors");
+
+export const getCompanion = () => call<Companion>("GET", "/api/companion");
+/** `enabled` starts or stops the behaviour loop; other keys switch single behaviours. */
+export const setCompanion = (settings: Partial<CompanionSettings>) =>
+  call<Companion>("POST", "/api/companion", settings);
 
 export const listRecordings = () => call<Recording[]>("GET", "/api/record");
 export const startRecording = (name: string, seconds: number) =>

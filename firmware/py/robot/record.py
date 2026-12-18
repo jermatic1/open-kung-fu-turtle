@@ -1,8 +1,9 @@
 """Sensor recording for tuning: 50 Hz rows of IMU, touch and light into /rec/<name>.csv.
 
 Columns: see HEADER. ex, ey, ez are linear acceleration (g, gravity removed) and dead is the
-reconstructed accel axis ('x', 'y', 'z') or empty. busy is 1 while robot.mover moves the legs,
-so a replay can apply the same gating as the robot.
+reconstructed accel axis ('x', 'y', 'z') or empty. busy is 1 while robot.mover moves the legs
+and led is the companion's LED brightness (0..1, 0 when it is not running), so a replay can
+apply the same gating as the robot.
 
 start() samples on its own thread and returns at once. Rows are kept in RAM (about 240 KB for
 MAX_SECONDS, in PSRAM) and the file is written once at the end, because a flash write stalls
@@ -18,7 +19,7 @@ DIR = "/rec"
 PERIOD_MS = 20
 STACK = 12 * 1024
 MAX_SECONDS = 60
-HEADER = "t_ms,ax,ay,az,gx,gy,gz,roll,pitch,touch0,touch1,light,ex,ey,ez,dead,busy\n"
+HEADER = "t_ms,ax,ay,az,gx,gy,gz,roll,pitch,touch0,touch1,light,ex,ey,ez,dead,busy,led\n"
 _NAME_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789_-"
 
 _state = {"running": False, "name": None, "t0": None}
@@ -36,14 +37,14 @@ def path(name):
 
 def _sample(t_ms):
     """One CSV row (with newline) of the current sensor values."""
-    from robot import mover
+    from robot import companion, mover
 
     s = _hw.imu_status()
     t0, t1 = touch.val()
     light = _hw.motor_aux()[adc.LIGHT]
-    return "%d,%.3f,%.3f,%.3f,%.1f,%.1f,%.1f,%.1f,%.1f,%d,%d,%d,%.3f,%.3f,%.3f,%s,%d\n" % (
+    return "%d,%.3f,%.3f,%.3f,%.1f,%.1f,%.1f,%.1f,%.1f,%d,%d,%d,%.3f,%.3f,%.3f,%s,%d,%.2f\n" % (
         t_ms, s["ax"], s["ay"], s["az"], s["gx"], s["gy"], s["gz"], s["r"], s["p"], t0, t1, light,
-        s["ex"], s["ey"], s["ez"], s["dead"] or "", 1 if mover.busy() else 0)
+        s["ex"], s["ey"], s["ez"], s["dead"] or "", 1 if mover.busy() else 0, companion.led_level())
 
 
 def _open(name):

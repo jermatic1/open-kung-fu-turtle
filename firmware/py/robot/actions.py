@@ -1,4 +1,4 @@
-"""Named leg routines for the web app's action buttons.
+"""Named leg routines for the app's action buttons and the companion.
 
 Each entry is (name, label, then, routine, options): routine is a keyframe list for
 mover.play, or (seconds, fn) where fn(source, first) starts something non-blocking on the mover
@@ -248,9 +248,10 @@ def _level_and_still():
 
 
 def _sound(tune):
-    from robot import buzzer
+    from robot import buzzer, settings
 
-    buzzer.music(tune)
+    if settings.get()["sounds"]:
+        buzzer.music(tune)
 
 
 def play(name, source="app"):
