@@ -21,6 +21,7 @@ Wi-Fi.
 |---|---|
 | `firmware/` | MicroPython firmware: motor control, IMU, battery and power management, web server, companion mode and speech recognition |
 | `web/` | SvelteKit web interface, built into the firmware image |
+| `apps/android/` | Android app that finds the robot on the network and opens its web interface |
 | `docs/hardware.md` | What is known about the board: pins, motors, sensors and flash layout |
 
 ## License

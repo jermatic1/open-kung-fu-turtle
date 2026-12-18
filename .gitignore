@@ -9,3 +9,6 @@ firmware/deps/
 web/node_modules/
 web/build/
 web/.svelte-kit/
+
+# Android signing keys.
+*.jks

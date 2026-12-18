@@ -1,0 +1,15 @@
+<!-- A turtle seen from above: head, four legs and a patterned shell. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#dff5e9" android:pathData="M54,28m-6,0a6,7 0,1 1,12 0a6,7 0,1 1,-12 0" />
+    <path android:fillColor="#dff5e9" android:pathData="M36,40m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#dff5e9" android:pathData="M72,40m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#dff5e9" android:pathData="M36,70m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#dff5e9" android:pathData="M72,70m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#145c40" android:pathData="M54,56m-18,0a18,20 0,1 1,36 0a18,20 0,1 1,-36 0" />
+    <path android:strokeColor="#dff5e9" android:strokeWidth="2" android:fillColor="#00000000"
+        android:pathData="M54,46L62,51L62,61L54,66L46,61L46,51Z M54,36L54,46 M62,51L71,47 M62,61L71,65 M54,66L54,76 M46,61L37,65 M46,51L37,47" />
+</vector>
