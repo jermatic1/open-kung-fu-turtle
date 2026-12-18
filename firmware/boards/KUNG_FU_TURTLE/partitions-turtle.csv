@@ -1,0 +1,10 @@
+# Partition table of the open firmware (flashed once with `make flash-table`; the factory
+# bootloader and nvs are kept). Two app slots for USB installs into the inactive one,
+# "model" reserved for speech models, "sys" for the littlefs root.
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x17000
+otadata,  data, ota,     0x20000,  0x2000
+app1,     app,  ota_0,   0x30000,  0x400000
+app2,     app,  ota_1,   0x430000, 0x400000
+model,    data, spiffs,  0x830000, 0x400000
+sys,      data, spiffs,  0xC30000, 0x3D0000

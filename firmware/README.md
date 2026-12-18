@@ -1,0 +1,70 @@
+# Open Kung Fu Turtle firmware
+
+MicroPython v1.29.0 (ESP-IDF 5.5) for the robot, built as an app image that runs under the
+factory bootloader. The bootloader and nvs are never written; the partition table is ours
+(`boards/KUNG_FU_TURTLE/partitions-turtle.csv`): two 4 MB app slots, a 4 MB `model`
+partition reserved for speech models and a 3.8 MB littlefs root (`sys`).
+
+The REPL is on the chip's hardware USB-Serial/JTAG port, so USB enumerates even if the
+firmware hangs. Boot starts the IMU, then, if the robot is
+level, still and not on the USB cable, stands it up, lies it down slowly and lets the legs go
+limp (tilted, held, moving or plugged in, the legs are left as they are).
+
+## Robot settings
+
+Per-robot settings are in `/motor_cfg.json` on the robot and applied at boot (motor ones as in
+`turtle_motor.tune()`). Calibrate the battery reading with `robot.battery.calibrate(mv)`.
+The battery is watched while the legs are still: below 3.6 V the robot chirps once (`low`);
+below 3.45 V it lies down and powers off (`empty`), waking for a moment every minute to look
+for a charger. Plugged into a computer it stays on but refuses to move. `robot.power.state()`
+is the state. On battery, `robot.power.doze()` powers it off until the belly pad is touched (a
+full boot with a chirp); every 30 minutes it wakes briefly to check for a charger.
+`robot.legs` moves the legs in degrees (0 is straight down, positive is forward), and
+`robot.gait.walk(seconds)` walks.
+
+## Build
+
+    source ~/esp/esp-idf/export.sh   # once per shell, if building by hand
+    make build                       # build-KUNG_FU_TURTLE/micropython.bin
+    make size                        # must fit the 4 MB slot
+
+`make build` builds from a copy of the MicroPython esp32 port in `deps/mp` (git-ignored), so
+nothing is written into `~/esp/micropython`.
+
+`cmodules/micropython.cmake` is included automatically when present
+(`make build MP_ARGS=` for a stock-modules-only build).
+
+## Flash and switch
+
+Flash targets print the esptool command; add `CONFIRM=1` to run it. `IMAGE=` selects the app
+binary (default `build-KUNG_FU_TURTLE/micropython.bin`).
+
+    make flash-table CONFIRM=1    # once: partition table, app into slot 1, boot slot 1,
+                                  # blank root filesystem (restore settings files after)
+    make flash-slot1 CONFIRM=1    # write app to slot 1 (0x30000); flash-slot2 = 0x430000
+    make boot-slot1 CONFIRM=1     # otadata -> boot slot 1 (boot-slot2 likewise)
+
+Day to day, update over the normal USB port instead; it streams the image into the inactive
+app slot, verifies a CRC32, selects that slot and resets (a few minutes, motors stay under
+control):
+
+    make install                  # print command
+    make install CONFIRM=1        # IMAGE=... as above
+
+Warning: while esptool holds the chip in download mode, and on any firmware that does not
+initialise them, the eight H-bridge inputs (GPIO 11-18) float and the motors can be driven at
+full power into their end stops. Flash with esptool only with the motors unplugged or the robot
+held so a stall can be cut quickly, and prefer `make install` where possible.
+
+Port defaults to `/dev/ttyACM0` (`PORT=...` to change).
+
+## Safety
+
+- Never erase flash or the nvs partition (0x9000): it holds the factory firmware's license
+  record, which a factory restore needs (see `docs/hardware.md`).
+- Do not use `erase-flash`; write only the regions above.
+- The root filesystem (littlefs) lives on the "sys" partition (0xC30000) and is formatted on
+  first boot if invalid. Settings files (`motor_cfg.json`, `imu_cal.json`) live there; copy
+  them off before anything that blanks it.
+- The factory firmware and its partition layout are restored only from the full flash backup
+  (`esptool write-flash 0x0 <backup>.bin`).

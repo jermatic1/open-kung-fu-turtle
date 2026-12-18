@@ -1,2 +1,6 @@
 # Claude Code session files.
 .claude/
+__pycache__/
+
+# Fetched build dependencies.
+firmware/deps/

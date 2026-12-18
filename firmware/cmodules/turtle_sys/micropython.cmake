@@ -1,0 +1,4 @@
+add_library(usermod_turtle_sys INTERFACE)
+target_sources(usermod_turtle_sys INTERFACE ${CMAKE_CURRENT_LIST_DIR}/turtle_sys.c)
+target_include_directories(usermod_turtle_sys INTERFACE ${CMAKE_CURRENT_LIST_DIR})
+target_link_libraries(usermod INTERFACE usermod_turtle_sys)

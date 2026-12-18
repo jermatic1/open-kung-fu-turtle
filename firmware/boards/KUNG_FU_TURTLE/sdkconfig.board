@@ -1,0 +1,22 @@
+# 16 MB flash, DIO 80 MHz: must match what the factory bootloader expects in the image header.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+
+# Partition layout (partitions-turtle.csv): used for the build-time size check and flashed
+# once with `make flash-table`.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+
+# Console on the hardware USB-Serial/JTAG (keeps the DTR/RTS reset path).
+CONFIG_ESP_CONSOLE_UART_DEFAULT=n
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# Internal RAM is scarce (Wi-Fi and every thread stack need it): no Bluetooth, and
+# Wi-Fi and TCP/IP buffers go to PSRAM where the driver allows.
+CONFIG_BT_ENABLED=n
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+
+# The factory bootloader (IDF 4.4) does not support rollback.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=n
